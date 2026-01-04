@@ -66,6 +66,56 @@ export default function (client: ScramjetClient, self: typeof globalThis) {
 		configurable: false,
 		enumerable: false,
 	});
+	const unrewriteProp = (prop: any) => {
+		if(typeof prop === "string" && prop.startsWith(config.globals.wrappropertybase))prop = prop.slice(config.globals.wrappropertybase.length);
+		return prop;
+	}
+	client.Proxy('Reflect.get',{
+		apply(ctx){
+			ctx.args[1] = self[config.globals.wrappropertyfn](ctx.args[1]);
+			return ctx.call();
+		}
+	});
+	client.Proxy('Reflect.set',{
+		apply(ctx){
+			ctx.args[1] = self[config.globals.wrappropertyfn](ctx.args[1]);
+			return ctx.call();
+		}
+	});
+	client.Proxy('Reflect.has',{
+		apply(ctx){
+			ctx.args[1] = self[config.globals.wrappropertyfn](ctx.args[1]);
+			return ctx.call();
+		}
+	});
+	client.Proxy('Proxy',{
+		construct(ctx) {
+			const v = {...ctx.args[1]}; // TODO: make this lazy
+			if('get' in v){
+				const ogget = v.get;
+				v.get = function(target, prop, receiver){
+					prop = unrewriteProp(prop);
+					return Reflect.apply(ogget,this,[target, prop, receiver]);
+				};
+			}
+			if('set' in v){
+				const ogset = v.set;
+				v.set = function(target, prop, value, receiver){
+					prop = unrewriteProp(prop);
+					return Reflect.apply(ogset,this,[target, prop, value, receiver]);
+				};
+			}
+			if('has' in v){
+				const oghas = v.has;
+				v.has = function(target, prop){
+					prop = unrewriteProp(prop);
+					return Reflect.apply(oghas,this,[target, prop]);
+				};
+			}
+			ctx.args[1] = v;
+			return ctx.call();
+		},
+	});
 	Object.defineProperty(self, config.globals.cleanrestfn, {
 		value: function (obj) {
 			// TODO
