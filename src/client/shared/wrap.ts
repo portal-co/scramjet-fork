@@ -70,47 +70,31 @@ export default function (client: ScramjetClient, self: typeof globalThis) {
 		if(typeof prop === "string" && prop.startsWith(config.globals.wrappropertybase))prop = prop.slice(config.globals.wrappropertybase.length);
 		return prop;
 	}
-	client.Proxy('Reflect.get',{
-		apply(ctx){
-			ctx.args[1] = self[config.globals.wrappropertyfn](ctx.args[1]);
-			return ctx.call();
-		}
-	});
-	client.Proxy('Reflect.set',{
-		apply(ctx){
-			ctx.args[1] = self[config.globals.wrappropertyfn](ctx.args[1]);
-			return ctx.call();
-		}
-	});
-	client.Proxy('Reflect.has',{
-		apply(ctx){
-			ctx.args[1] = self[config.globals.wrappropertyfn](ctx.args[1]);
-			return ctx.call();
-		}
-	});
+	const traps = {
+		__proto__: null,
+		'get': 1,
+		'set': 1,
+		'has': 1,
+	}
+	for(const trap in traps){
+		client.Proxy(`Reflect.${trap}`,{
+			apply(ctx){
+				ctx.args[traps[trap]] = self[config.globals.wrappropertyfn](ctx.args[traps[trap]]);
+				return ctx.call();
+			}
+		});
+	}
 	client.Proxy('Proxy',{
 		construct(ctx) {
 			const v = {...ctx.args[1]}; // TODO: make this lazy
-			if('get' in v){
-				const ogget = v.get;
-				v.get = function(target, prop, receiver){
-					prop = unrewriteProp(prop);
-					return Reflect.apply(ogget,this,[target, prop, receiver]);
-				};
-			}
-			if('set' in v){
-				const ogset = v.set;
-				v.set = function(target, prop, value, receiver){
-					prop = unrewriteProp(prop);
-					return Reflect.apply(ogset,this,[target, prop, value, receiver]);
-				};
-			}
-			if('has' in v){
-				const oghas = v.has;
-				v.has = function(target, prop){
-					prop = unrewriteProp(prop);
-					return Reflect.apply(oghas,this,[target, prop]);
-				};
+			for(const trap in traps){
+				if(v[trap]){
+					const original = v[trap];
+					v[trap] = function(...args:any[]){
+						args[traps[trap]] = unrewriteProp(args[traps[trap]]);
+						return Reflect.apply(original,this,args);
+					}
+				}
 			}
 			ctx.args[1] = v;
 			return ctx.call();
