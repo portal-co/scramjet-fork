@@ -86,17 +86,21 @@ export default function (client: ScramjetClient, self: typeof globalThis) {
 	}
 	client.Proxy('Proxy',{
 		construct(ctx) {
-			const v = {...ctx.args[1]}; // TODO: make this lazy
-			for(const trap in traps){
-				if(v[trap]){
-					const original = v[trap];
-					v[trap] = function(...args:any[]){
-						args[traps[trap]] = unrewriteProp(args[traps[trap]]);
-						return Reflect.apply(original,this,args);
+			ctx.args[1] = new client.proxy(ctx.args[1], {
+				get(target, prop, receiver) {
+					const val = Reflect.get(target, prop, receiver);
+					if(prop in traps){
+						return new client.proxy(val, {
+							apply(target, thisArg, argArray) {
+								argArray[traps[prop]] = unrewriteProp(argArray[traps[prop]]);
+								return Reflect.apply(target, thisArg, argArray);
+							},
+						});
+					}else{
+						return val;
 					}
 				}
-			}
-			ctx.args[1] = v;
+			});
 			return ctx.call();
 		},
 	});

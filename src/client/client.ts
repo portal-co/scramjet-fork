@@ -88,6 +88,11 @@ export class ScramjetClient {
 
 	box: SingletonBox;
 
+	readonly #proxy: typeof Proxy = Proxy;
+	get proxy(){
+		return this.#proxy;
+	}
+
 	constructor(public global: typeof globalThis) {
 		if (SCRAMJETCLIENT in global) {
 			console.error(
@@ -573,7 +578,7 @@ export class ScramjetClient {
 		}
 
 		h.getOwnPropertyDescriptor = getOwnPropertyDescriptorHandler;
-		target[prop] = new Proxy(value, h);
+		target[prop] = new this.#proxy(value, h);
 	}
 	Trap<T>(name: string | string[], descriptor: Trap<T>): PropertyDescriptor {
 		if (Array.isArray(name)) {
